@@ -26,7 +26,7 @@ class Parameters:
         # number of local steps (default: 4)
         self.nlsteps = 20
         # number of global steps (default: 4e7)
-        self.ngsteps = 1e5
+        self.ngsteps = 2e6
         # number of processes (default: 16)
         self.nprocesses = 2
         # number of steps between saving (default: 500)

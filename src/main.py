@@ -23,7 +23,7 @@ if __name__ == "__main__":
     # since the default method is fork
     mp.set_start_method('spawn')
     os.environ['OMP_NUM_THREADS'] = '1'
-    os.environ['CUDA_VISIBLE_DEVICES'] = ''
+    #os.environ['CUDA_VISIBLE_DEVICES'] = ''
 
     # load parameters
     opt = Parameters()

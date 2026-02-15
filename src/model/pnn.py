@@ -11,7 +11,7 @@ import torch.nn.functional as F
 class PNNColumn(nn.Module):
     def __init__(self, cid, nchannels, nactions):
         super(PNNColumn, self).__init__()
-        nhidden = 256
+        nhidden = 256 # maybe change later to 128 or 64
         self.cid = cid
         # 6 layers neural network
         self.nlayers = 6
