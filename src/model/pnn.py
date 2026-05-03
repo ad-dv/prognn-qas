@@ -9,12 +9,12 @@ import torch.nn.functional as F
 
 
 class PNNColumn(nn.Module):
-    def __init__(self, cid, nchannels, nactions):
+    def __init__(self, cid, opt, nchannels, nactions):
         super(PNNColumn, self).__init__()
-        nhidden = 256 # maybe change later to 128 or 64
+        nhidden = opt.nhidden # maybe change later to 128 or 64
         self.cid = cid
         # 6 layers neural network
-        self.nlayers = 6
+        self.nlayers = opt.nlayers
 
         # init normal nn, lateral connection, adapter layer and alpha
         self.w = nn.ModuleList()
@@ -167,7 +167,7 @@ class PNNColumn(nn.Module):
 
 class PNN(nn.Module):
     """Progressive Neural Network"""
-    def __init__(self, allenvs, shared=None):
+    def __init__(self, opt, allenvs, shared=None):
         super(PNN, self).__init__()
         self.shared = shared
         # current column index
@@ -180,7 +180,7 @@ class PNN(nn.Module):
             nactions = env.action_space.n
             # print("action: ", " " , nactions)
             self.columns.append(
-                PNNColumn(len(self.columns), nchannels, nactions))
+                PNNColumn(len(self.columns), opt, nchannels, nactions))
             # freeze parameters that is not on first column
             if i != 0:
                 for params in self.columns[i].parameters():

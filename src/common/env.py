@@ -16,13 +16,12 @@ def create_env(opt):
     if opt.envs == 'pong':
         if opt.ncolumns == 1:
             envs = [
-                NormalizedEnv(PongNoisy(AtariRescale(gym.make('PongDeterministic-v4'))))
+                NormalizedEnv(AtariRescale(gym.make('PongDeterministic-v4')))
             ]
         elif opt.ncolumns == 2:
             envs = [
-                NormalizedEnv(AtariRescale(gym.make('PongDeterministic-v4'))),
-                NormalizedEnv(
-                    PongNoisy(AtariRescale(gym.make('PongDeterministic-v4'))))
+                NormalizedEnv(PongNoisy(AtariRescale(gym.make('PongDeterministic-v4')))),
+                NormalizedEnv(AtariRescale(gym.make('PongDeterministic-v4')))
             ]
         elif opt.ncolumns == 3:
             envs = [

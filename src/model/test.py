@@ -13,8 +13,12 @@ from model.pnn import PNN
 from common.env import create_env
 from common.utils import get_threshold
 
+import pickle
+import time
 
 def test(pid, opt, gmodel):
+    start_time = time.time()
+
     torch.manual_seed(opt.seed + pid)
     writer = SummaryWriter(opt.log_path)
     allenvs = create_env(opt)
@@ -22,6 +26,8 @@ def test(pid, opt, gmodel):
 
     # turn to eval mode
     lmodel.eval()
+
+    model_info = {}
 
     for cid, env in enumerate(allenvs):
         env.seed(opt.seed + pid)
@@ -33,6 +39,7 @@ def test(pid, opt, gmodel):
         iterator = tqdm(range(int(opt.ngsteps)),
                         desc=env.unwrapped.spec.id,
                         unit='step')
+        column_info = {}
         for gstep in iterator:
             lstep += 1
             if done:
@@ -58,6 +65,7 @@ def test(pid, opt, gmodel):
                 env.render()
 
             if done:
+                column_info[episode] = {'reward' : reward_sum, 'weighted' : weighted, 'time' : time.time() - start_time }
                 episode += 1
                 weighted = opt.discount * weighted + \
                            (1 - opt.discount) * reward_sum
@@ -73,11 +81,19 @@ def test(pid, opt, gmodel):
 
                 # time to move on
                 # freeze parameters on global model
-                if weighted > get_threshold(env.unwrapped.spec.id):
-                    gmodel.freeze()
-                    break
+                #if weighted > get_threshold(env.unwrapped.spec.id):
+                #    gmodel.freeze()
+                #    break
+
+        model_info[cid] = column_info
 
         # freeze local model
         lmodel.freeze()
+
+    total_time = time.time() - start_time
+    print(f"Testing took {total_time / 60:.1f} minutes")
+
+    with open(opt.info_path / 'noisy_noiseless_test_run2.pkl', 'wb') as f:
+        pickle.dump(model_info, f)
 
     auto.tqdm.write("Evaluation process terminated")

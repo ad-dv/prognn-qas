@@ -10,7 +10,7 @@ class Parameters:
         # environment set (options: pong, atari)
         self.envs = 'pong'
         # number of columns in PNN (default: 1)
-        self.ncolumns = 1
+        self.ncolumns = 2
         # learning rate (default: 1e-4)
         self.lr = 1e-4
         # discount factor for rewards (default: 0.99)
@@ -27,8 +27,10 @@ class Parameters:
         self.nlsteps = 20
         # number of global steps (default: 4e7)
         self.ngsteps = 2e6
+        # maximum number of episodes per column
+        # self.max_episodes = 2000
         # number of processes (default: 16)
-        self.nprocesses = 2
+        self.nprocesses = 1
         # number of steps between saving (default: 500)
         self.interval = 500
         # maximum repetition steps in test phase (default: 100)
@@ -39,9 +41,15 @@ class Parameters:
         self.log_path = self.cwd / "tensorboard" / "pnn"
         # saving path (default: trained_models)
         self.save_path = self.cwd / "trained_models"
+        #info save path
+        self.info_path = self.save_path / "model_info"
         # load weight from previous trained stage (default: False)
         self.load = False
         # whether to render the frames or not (default: False)
         self.render = False
         # seed (default: 1)
         self.seed = 1
+        # nlayers
+        self.nlayers = 6
+        # n neurons per layer
+        self.nhidden = 256

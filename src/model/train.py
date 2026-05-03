@@ -9,12 +9,17 @@ from model.pnn import PNN
 
 from common.env import create_env
 
+import pickle
+import time
 
 def train(pid, opt, current, gmodel, optimizer):
+    start_time = time.time()
+
     torch.manual_seed(opt.seed + pid)
     writer = SummaryWriter(opt.log_path)
     allenvs = create_env(opt)
     lmodel = PNN(allenvs)
+    model_info = {}
 
     # turn to train mode
     lmodel.train()
@@ -25,6 +30,7 @@ def train(pid, opt, current, gmodel, optimizer):
         state = torch.Tensor(env.reset())
 
         lstep, done = 0, True
+        col_info = {}
         # number of total steps locally
         for gstep in range(int(opt.ngsteps / opt.nlsteps)):
             # 1. local model resets to global network
@@ -49,8 +55,8 @@ def train(pid, opt, current, gmodel, optimizer):
                 state, reward, done, _ = env.step(action.numpy())
                 state = torch.Tensor(state)
 
-                # clip reward
-                reward = max(min(reward, 1), -1)
+                # clip reward (necessary ?????)
+                # reward = max(min(reward, 1), -1)
 
                 values.append(value)
                 log_probs.append(log_prob)
@@ -86,6 +92,8 @@ def train(pid, opt, current, gmodel, optimizer):
 
             loss = actor_loss + opt.critic_loss_coef * critic_loss
 
+            col_info[gstep] = {'rewards' : sum(rewards.copy()), 'loss': float(loss.detach()), 'time' : time.time() - start_time}
+
             # TODO: this sets local OR global model grad to be zero ??
             # 4. local model gets gradients from losses
             optimizer.zero_grad()
@@ -94,8 +102,8 @@ def train(pid, opt, current, gmodel, optimizer):
             torch.nn.utils.clip_grad_norm_(lmodel.parameters(cid), opt.clip)
 
             # move to next environment if global model is ahead
-            if lmodel.current < current.value:
-                break
+            #if lmodel.current < current.value:
+            #    break
 
             #  optimizer.zero_grad()
             # 5. local model updates global network with gradients
@@ -110,7 +118,16 @@ def train(pid, opt, current, gmodel, optimizer):
             # TIME TO LOG DATA
             writer.add_scalar(f"Train_{pid}_Column_{cid}/Loss", loss, gstep)
 
+        model_info[cid] = col_info
+
         # FREEZE PREVIOUS COLUMNS FOR LOCAL MODEL
         lmodel.freeze()
+
+    total_time = time.time() - start_time
+    print(f"Training took {total_time / 60:.1f} minutes")
+
+
+    with open(opt.info_path / 'noisy_noiseless_train_run2.pkl', 'wb') as f:
+        pickle.dump(model_info, f)
 
     print(f"Training process {pid} terminated")

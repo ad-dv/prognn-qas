@@ -39,7 +39,7 @@ if __name__ == "__main__":
     #print('allenvs: ', allenvs)
     # keep track of current column
     current = mp.Value('i', 0)
-    gmodel = PNN(allenvs, current)
+    gmodel = PNN(opt, allenvs, current)
 
     file_name = "pnn_ncolumns_" + str(opt.ncolumns)
 
