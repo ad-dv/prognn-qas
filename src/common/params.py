@@ -7,8 +7,8 @@ from pathlib import Path
 class Parameters:
     def __init__(self):
         self.cwd = Path(__file__).absolute().parents[1]
-        # environment set (options: pong, atari)
-        self.envs = 'pong'
+        # environment set (options: 4_8, 4_6, 6_8, 16, 32)
+        self.envs = '4_8'
         # number of columns in PNN (default: 1)
         self.ncolumns = 2
         # learning rate (default: 1e-4)
@@ -23,14 +23,12 @@ class Parameters:
         self.critic_loss_coef = 0.5
         # max grad norm (default: 50)
         self.clip = 40
-        # number of local steps (default: 4)
-        self.nlsteps = 20
-        # number of global steps (default: 4e7)
-        self.ngsteps = 2e6
-        # maximum number of episodes per column
-        # self.max_episodes = 2000
-        # number of processes (default: 16)
-        self.nprocesses = 1
+        # number of local steps (default: 20)
+        self.nlsteps = [20, 20]
+        # number of global steps (default: [6e5] for one column; [1e5, 5e5] for 2 columns)
+        self.ngsteps = [1e5, 5e5]
+        # number of processes (default: 4)
+        self.nprocesses = 4
         # number of steps between saving (default: 500)
         self.interval = 500
         # maximum repetition steps in test phase (default: 100)
@@ -49,7 +47,7 @@ class Parameters:
         self.render = False
         # seed (default: 1)
         self.seed = 1
-        # nlayers
-        self.nlayers = 6
-        # n neurons per layer
-        self.nhidden = 256
+        # number of layers (default: 15)
+        self.nlayers = 15
+        # n neurons per layer (default: 16)
+        self.nhidden = 32

@@ -2,82 +2,106 @@
 # -*- coding: utf-8 -*-
 from collections import deque
 
-from tqdm import tqdm, auto
-
 import torch
 import torch.nn.functional as F
-from torch.utils.tensorboard import SummaryWriter
 
 from model.pnn import PNN
 
-from common.env import create_env
-from common.utils import get_threshold
+from common.qenv import create_env
 
 import pickle
 import time
 
-def test(pid, opt, gmodel):
+from pnn.src.common.utils import seed_everything
+
+def test(pid, opt, current, gmodel):
     start_time = time.time()
 
-    torch.manual_seed(opt.seed + pid)
-    writer = SummaryWriter(opt.log_path)
+    seed_everything(opt.seed + pid)
+    # writer = SummaryWriter(opt.log_path)
     allenvs = create_env(opt)
-    lmodel = PNN(allenvs)
+    lmodel = PNN(opt, allenvs)
 
     # turn to eval mode
     lmodel.eval()
 
+    def pad_state(s):
+        s = torch.Tensor(s)
+        if s.shape[0] < lmodel.shared_input_dim:
+            pad = torch.zeros(lmodel.shared_input_dim - s.shape[0])
+            s = torch.cat([s, pad])
+        return s
+
     model_info = {}
 
     for cid, env in enumerate(allenvs):
-        env.seed(opt.seed + pid)
-        state = torch.Tensor(env.reset())
-        done = True
-        lstep, episode, reward_sum, weighted = 0, 0, 0, 0
-        actions = deque(maxlen=opt.max_actions)
 
-        iterator = tqdm(range(int(opt.ngsteps)),
-                        desc=env.unwrapped.spec.id,
-                        unit='step')
-        column_info = {}
-        for gstep in iterator:
+        while current.value < cid:
+            time.sleep(1)
+        lmodel.current = cid
+
+        env._mean = None
+        env._std = None
+        obs, gatesInfo = env.reset(seed=opt.seed + pid)
+        state = pad_state(obs)
+        done, truncated, aborted = True, False, False
+        lstep, gstep, episode, reward_sum, weighted = 0,0, 0, 0, 0
+        actions = deque(maxlen=opt.max_actions)
+        col_info = {}
+
+        while current.value <= cid:
+            gstep += 1
             lstep += 1
-            if done:
+            if done or truncated or aborted:
                 lmodel.load_state_dict(gmodel.state_dict())
-                if not gstep % opt.interval and gstep:
-                    torch.save(lmodel.state_dict(), opt.save_path / "pnn")
 
             with torch.no_grad():
                 _, logits = lmodel(state.unsqueeze(0))
+            mask = torch.tensor(env.legal_action_mask(), dtype=torch.bool)
+            logits = logits.masked_fill(~mask, -1e8)
             prob = F.softmax(logits, dim=-1)
             action = prob.max(1, keepdim=True)[1].numpy()
+            aborted = False
 
-            state, reward, done, _ = env.step(action[0, 0])
-            state = torch.Tensor(state)
+            state, reward, done, truncated, info = env.step(action[0, 0])
+            state = pad_state(state)
             reward_sum += reward
 
             actions.append(action[0, 0])
-            if gstep > opt.ngsteps or \
-               actions.count(actions[0]) == actions.maxlen:
-                done = True
+            if actions.count(actions[0]) == actions.maxlen:
+                aborted = True
 
-            if opt.render:
-                env.render()
+            # if opt.render:
+            #     env.render()
 
-            if done:
-                column_info[episode] = {'reward' : reward_sum, 'weighted' : weighted, 'time' : time.time() - start_time }
+            if done or truncated or aborted:
+                manhattan = 0
+                for pair in gatesInfo['Interaction gates ahead']:
+                    if pair[0] % 2 != pair[1] % 2:
+                        manhattan += 1
+                    pair[0] /= 2
+                    pair[1] /= 2
+                    manhattan += abs(pair[0] - pair[1]) - 1
+
+                wasdone = 0
+                if done:
+                    wasdone = 1
+                col_info[gstep] = {'rewards': reward_sum, "num_swaps": info["Number of swaps inserted"],
+                                   'time': time.time() - start_time, 'manhattanDist': manhattan, "complete": wasdone}
+
                 episode += 1
                 weighted = opt.discount * weighted + \
                            (1 - opt.discount) * reward_sum
                 # only when this episode is done we can collect rewards
-                writer.add_scalar(f"Eval Column {cid}/Reward", reward_sum,
-                                  gstep)
+                # writer.add_scalar(f"Eval Column {cid}/Reward", reward_sum,
+                #                   gstep)
                 progress_data = f"step: {lstep}, episode: {episode}, reward: {reward_sum:5.1f}, weighted: {weighted:5.1f}"
-                iterator.set_postfix_str(progress_data)
+                #iterator.set_postfix_str(progress_data)
 
                 lstep, reward_sum = 0, 0
                 actions.clear()
-                state = torch.Tensor(env.reset())
+                obs, gatesInfo = env.reset()
+                state = pad_state(obs)
 
                 # time to move on
                 # freeze parameters on global model
@@ -85,7 +109,9 @@ def test(pid, opt, gmodel):
                 #    gmodel.freeze()
                 #    break
 
-        model_info[cid] = column_info
+        torch.save(lmodel.state_dict(), opt.save_path / "pnn")
+
+        model_info[cid] = col_info
 
         # freeze local model
         lmodel.freeze()
@@ -93,7 +119,8 @@ def test(pid, opt, gmodel):
     total_time = time.time() - start_time
     print(f"Testing took {total_time / 60:.1f} minutes")
 
-    with open(opt.info_path / 'noisy_noiseless_test_run2.pkl', 'wb') as f:
-        pickle.dump(model_info, f)
+    filename = (f"TRIAL_{opt.ncolumns}cols_{opt.envs}q_seed{opt.seed}_pid{pid}.pkl")
+    with open(opt.info_path / filename, 'wb') as f:
+       pickle.dump(model_info, f)
 
-    auto.tqdm.write("Evaluation process terminated")
+    print("Evaluation process terminated")

@@ -9,12 +9,17 @@ import torch.nn.functional as F
 
 
 class PNNColumn(nn.Module):
-    def __init__(self, cid, opt, nchannels, nactions):
+    def __init__(self, cid, opt, input_dimention, nactions, shared_input_dim):
         super(PNNColumn, self).__init__()
         nhidden = opt.nhidden # maybe change later to 128 or 64
         self.cid = cid
         # 6 layers neural network
         self.nlayers = opt.nlayers
+
+        # print("before ", torch.initial_seed())
+        # print("dims ", shared_input_dim, " ", input_dimention)
+        self.input_adapter = nn.Linear(shared_input_dim, input_dimention)
+        # print("after ", torch.initial_seed())
 
         # init normal nn, lateral connection, adapter layer and alpha
         self.w = nn.ModuleList()
@@ -24,13 +29,12 @@ class PNNColumn(nn.Module):
 
         # normal neural network
         self.w.append(
-            nn.Conv2d(nchannels, 32, kernel_size=3, stride=2, padding=1))
+            nn.Linear(input_dimention, 32))
         self.w.extend([
-            nn.Conv2d(32, 32, kernel_size=3, stride=2, padding=1)
+            nn.Linear(32, 32)
             for _ in range(self.nlayers - 3)
         ])
-        conv_out_size = self._get_conv_out((nchannels, 84, 84))
-        self.w.append(nn.Linear(conv_out_size, nhidden))
+        self.w.append(nn.Linear(32, nhidden))
         # w[-2] is the critic layer and w[-1] is the actor layer
         self.w.append(
             nn.ModuleList(
@@ -44,10 +48,10 @@ class PNNColumn(nn.Module):
             # adapter layer
             self.v[i].append(nn.Identity())
             self.v[i].extend([
-                nn.Conv2d(32, 1, kernel_size=1)
+                nn.Linear(32, 1)
                 for _ in range(self.nlayers - 3)
             ])
-            self.v[i].append(nn.Linear(conv_out_size, conv_out_size))
+            self.v[i].append(nn.Linear(32, 32))
             self.v[i].append(
                 nn.ModuleList(
                     [nn.Linear(nhidden, nhidden),
@@ -68,10 +72,10 @@ class PNNColumn(nn.Module):
             self.u.append(nn.ModuleList())
             self.u[i].append(nn.Identity())
             self.u[i].extend([
-                nn.Conv2d(1, 32, kernel_size=3, stride=2, padding=1)
+                nn.Linear(1, 32)
                 for _ in range(self.nlayers - 3)
             ])
-            self.u[i].append(nn.Linear(conv_out_size, nhidden))
+            self.u[i].append(nn.Linear(32, nhidden))
             self.u[i].append(
                 nn.ModuleList(
                     [nn.Linear(nhidden, 1),
@@ -96,7 +100,7 @@ class PNNColumn(nn.Module):
 
     def forward(self, x, pre_out):
         """feed forward process for a single column"""
-        # put a placeholder to occupy the first layer spot
+        x = self.input_adapter(x)
         next_out, w_out = [torch.zeros(x.shape)], x
 
         # pass input layer by layer
@@ -137,7 +141,6 @@ class PNNColumn(nn.Module):
             for k in range(self.cid)
         ]
 
-        # TODO: do we need information from previous columns or not?
         return critic_out + sum(pre_critic_out), \
                actor_out + sum(pre_actor_out), \
                next_out
@@ -151,15 +154,15 @@ class PNNColumn(nn.Module):
         output *= std / torch.sqrt(output.pow(2).sum(1, keepdim=True))
         return output
 
-    def _get_conv_out(self, shape):
-        output = torch.zeros(1, *shape)
-        for i in range(self.nlayers - 2):
-            output = self.w[i](output)
-        return int(np.prod(output.size()))
+    # def _get_conv_out(self, shape):
+    #     output = torch.zeros(1, *shape)
+    #     for i in range(self.nlayers - 2):
+    #         output = self.w[i](output)
+    #     return int(np.prod(output.size()))
 
     def _reset_parameters(self):
         for module in self.modules():
-            if isinstance(module, (nn.Conv2d, nn.Linear)):
+            if isinstance(module, nn.Linear):
                 nn.init.xavier_uniform_(module.weight)
                 if module.bias is not None:
                     nn.init.constant_(module.bias, 0)
@@ -175,12 +178,16 @@ class PNN(nn.Module):
         # complete network
         self.columns = nn.ModuleList()
 
+        obs_dims = [env.reset()[0].shape[0] for env in allenvs]
+        self.shared_input_dim = max(obs_dims)
+
         for i, env in enumerate(allenvs):
-            nchannels = env.observation_space.shape[0]
+            obs, _ = env.reset()
+            input_dim = obs.shape[0]
             nactions = env.action_space.n
             # print("action: ", " " , nactions)
             self.columns.append(
-                PNNColumn(len(self.columns), opt, nchannels, nactions))
+                PNNColumn(len(self.columns), opt, input_dim, nactions, self.shared_input_dim))
             # freeze parameters that is not on first column
             if i != 0:
                 for params in self.columns[i].parameters():
@@ -211,7 +218,7 @@ class PNN(nn.Module):
             return
 
         # freeze previous columns
-        for i in range(self.current + 1):
+        for i in range(self.current):
             for params in self.columns[i].parameters():
                 params.requires_grad = False
 
