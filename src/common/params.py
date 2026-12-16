@@ -7,10 +7,10 @@ from pathlib import Path
 class Parameters:
     def __init__(self):
         self.cwd = Path(__file__).absolute().parents[1]
-        # environment set (options: pong, atari)
-        self.envs = 'pong'
+        # environment set (options: 4_8, 4_6, 6_8, 16, 32)
+        self.envs = '4_8'
         # number of columns in PNN (default: 1)
-        self.ncolumns = 1
+        self.ncolumns = 2
         # learning rate (default: 1e-4)
         self.lr = 1e-4
         # discount factor for rewards (default: 0.99)
@@ -23,12 +23,12 @@ class Parameters:
         self.critic_loss_coef = 0.5
         # max grad norm (default: 50)
         self.clip = 40
-        # number of local steps (default: 4)
-        self.nlsteps = 20
-        # number of global steps (default: 4e7)
-        self.ngsteps = 1e5
-        # number of processes (default: 16)
-        self.nprocesses = 2
+        # number of local steps (default: 20)
+        self.nlsteps = [20, 20]
+        # number of global steps (default: [6e5] for one column; [1e5, 5e5] for 2 columns)
+        self.ngsteps = [1e5, 5e5]
+        # number of processes (default: 4)
+        self.nprocesses = 4
         # number of steps between saving (default: 500)
         self.interval = 500
         # maximum repetition steps in test phase (default: 100)
@@ -39,9 +39,15 @@ class Parameters:
         self.log_path = self.cwd / "tensorboard" / "pnn"
         # saving path (default: trained_models)
         self.save_path = self.cwd / "trained_models"
+        #info save path
+        self.info_path = self.save_path / "model_info"
         # load weight from previous trained stage (default: False)
         self.load = False
         # whether to render the frames or not (default: False)
         self.render = False
         # seed (default: 1)
         self.seed = 1
+        # number of layers (default: 15)
+        self.nlayers = 15
+        # n neurons per layer (default: 16)
+        self.nhidden = 32

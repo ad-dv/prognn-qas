@@ -1,7 +1,8 @@
-numpy==1.18.4
-scikit-image==0.17.2
-torch==1.10.2
-torchvision==0.11.3
-tensorboard==2.6.0
-gym[atari]==0.17.2
-tqdm==4.46.1
+numpy== 2.4.4
+scikit-image== 0.26.0
+torch== 2.11.0
+torchvision== 0.26.0
+tensorboard==2.20.0
+gymnasium
+qgym
+tqdm== 4.67.3
