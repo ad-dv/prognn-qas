@@ -1,4 +1,4 @@
-# Progressive Neural Networks for Quantum Architecture Search
+# Progressive Neural Networks for Qubit Routing
 
 Credit for original Progressive Neural Network code to [pnn](https://github.com/hengdashi/pnn).
 
